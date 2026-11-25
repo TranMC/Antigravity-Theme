@@ -640,11 +640,13 @@ body:not(.theme-light) [data-testid="conversation-list-sidebar"] {
 }
 body:not(.theme-light) .agy-overlay,
 body:not(.theme-light) .surface-glass,
+body:not(.theme-light) .px-menu-content:not(:empty),
+body:not(.theme-light) [role="tooltip"],
 body:not(.theme-light) [role="dialog"],
 body:not(.theme-light) [role="menu"],
 body:not(.theme-light) [role="listbox"] {
-  background-color: rgba(${dOver}, 0.96) !important;
-  border-color: rgba(${dBlue}, 0.18) !important;
+  background-color: rgba(${dOver}, 0.98) !important;
+  border-color: rgba(${dBlue}, 0.22) !important;
 }
 
 body.theme-light,

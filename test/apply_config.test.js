@@ -301,6 +301,14 @@ describe("Antigravity Kanagawa Theme - CI & Automation Tests", () => {
       assert.ok(installPs1.includes("loadHubWindowUrl"), "install.ps1 must support loadHubWindowUrl for v44.9.1+");
       assert.ok(installPs1.includes("void win.loadURL(url);"), "install.ps1 must retain backward compatibility for win.loadURL");
       assert.ok(installPs1.includes("!(0, utils_1.isMacOS)()"), "install.ps1 must support v44.9.1+ ipcHandlers anchor");
+      assert.ok(installPs1.includes("Test-AsarHeaderValid"), "install.ps1 must validate asar pickle header and self-heal from backup");
+    });
+
+    it("should pack valid Chromium Pickle asar headers without trailing null bytes inside json_len in scripts/asar.py", () => {
+      const asarPy = fs.readFileSync(path.join(REPO_ROOT, "scripts", "asar.py"), "utf8");
+      assert.ok(asarPy.includes("unpadded_json_len = len(json_bytes)"), "asar.py must store unpadded JSON byte length");
+      assert.ok(asarPy.includes("base_offset = 8 + header_size_total"), "asar.py must align extraction base_offset to 8 + header_size_total");
+      assert.ok(asarPy.includes("_merge_unpacked_nodes"), "asar.py must preserve unpacked file metadata");
     });
   });
 });

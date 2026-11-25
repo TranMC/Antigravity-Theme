@@ -295,8 +295,8 @@ body > div[class*="h-screen"] {
   html body .h-screen.w-screen > div:not([data-testid="title-menu-bar"]),
   html body main,
   html body [data-main-content-body] [class*="overflow-y-auto"]:not([role="listbox"]):not([role="menu"]):not([role="dialog"]),
-  html body [class*="bg-background"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not([class*="bg-card"]),
-  html body [class*="bg-content"],
+  html body [class*="bg-background"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not([role="tooltip"]):not(.px-menu-content):not([data-radix-popper-content-wrapper]):not([class*="bg-card"]):not([role="menu"] *):not(.px-menu-content *):not([data-radix-popper-content-wrapper] *),
+  html body [class*="bg-content"]:not(.px-menu-content):not([role="menu"]):not([role="tooltip"]):not(.px-menu-content *):not([data-radix-popper-content-wrapper] *),
   html body [class*="bg-editor"] {
     background-color: transparent !important;
     background-image: none !important;
@@ -622,8 +622,24 @@ body.theme-light :is([role="menu"]:not(:empty), [role="listbox"]:not(:empty), .p
   border: 1px solid var(--kl-white0) !important;
 }
 
-/* Menu / dropdown / model-picker items tagged by pixelTheme.js */
+/* Menu / dropdown / model-picker items & tooltip z-index hierarchy */
 @layer px-theme {
+  html body:not(.theme-light) :is([role="menu"]:not(:empty), [role="listbox"]:not(:empty), .px-menu-content:not(:empty), [data-testid="title-menu-bar"] div[class*="z-[8000]"]:not(:empty), [data-testid="title-menu-bar"] div[class*="min-w-"]:not(:empty), [role="tooltip"], [data-radix-popper-content-wrapper] > *:not(:empty), [role="dialog"], [role="alertdialog"], .agy-overlay, .surface-glass) {
+    background-color: rgba(15, 20, 29, 0.98) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid rgba(126, 156, 216, 0.22) !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65) !important;
+  }
+
+  html body.theme-light :is([role="menu"]:not(:empty), [role="listbox"]:not(:empty), .px-menu-content:not(:empty), [data-testid="title-menu-bar"] div[class*="z-[8000]"]:not(:empty), [data-testid="title-menu-bar"] div[class*="min-w-"]:not(:empty), [role="tooltip"], [data-radix-popper-content-wrapper] > *:not(:empty), [role="dialog"], [role="alertdialog"], .agy-overlay, .surface-glass) {
+    background-color: rgba(242, 236, 188, 0.98) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--kl-white0) !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22) !important;
+  }
+
   html body [role="menu"]:empty,
   html body [role="listbox"]:empty,
   html body .px-menu-content:empty {
@@ -634,12 +650,29 @@ body.theme-light :is([role="menu"]:not(:empty), [role="listbox"]:not(:empty), .p
     height: 0 !important;
   }
 
+  /* Do NOT force high z-index onto inner [role="menu"] or .px-menu-content,
+     otherwise inner [role="menu"] paints over sibling/child tooltips (e.g. Model info tooltip).
+     Keep outer z-[6000] container at 6000, title-menu-bar at 8000, and tooltips/poppers at 99999. */
+  html body div[class*="z-[6000]"] {
+    z-index: 6000 !important;
+  }
+
+  html body [data-testid="title-menu-bar"],
+  html body div[class*="z-[8000]"],
+  html body [data-testid="title-menu-bar"] .px-menu-content:not(:empty) {
+    z-index: 8000 !important;
+  }
+
   html body [data-radix-popper-content-wrapper],
-  html body [role="listbox"]:not(:empty),
-  html body [role="menu"]:not(:empty),
-  html body div[class*="z-[6000]"],
-  html body div[class*="z-[8000]"] {
-    z-index: 2147483640 !important;
+  html body [role="tooltip"],
+  html body [data-tooltip-content],
+  html body .react-tooltip,
+  html body [class*="react-tooltip"],
+  html body div[class*="z-[6000]"] [role="tooltip"],
+  html body div[class*="z-[6000]"] [class*="tooltip"],
+  html body div[class*="z-[7"],
+  html body div[class*="z-[9"] {
+    z-index: 99999 !important;
   }
 
   body:not(.theme-light) .px-menu-item,
@@ -691,9 +724,12 @@ div[role="navigation"][aria-label="Sidebar"] nav,
 }
 
 [data-testid="title-menu-bar"] {
-  background: rgba(13, 17, 25, 0.45) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  position: relative !important;
+  z-index: 8000 !important;
+  overflow: visible !important;
+  background: rgba(13, 17, 25, 0.78) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
 }
 
