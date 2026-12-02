@@ -299,6 +299,31 @@ function isLightTheme() {
     }
 }
 
+function hasCustomWindowControls(win) {
+    try {
+        const utils = require("./utils");
+        if (typeof utils.hasCustomWindowControls === "function") {
+            return Boolean(utils.hasCustomWindowControls(win));
+        }
+    }
+    catch (_) {}
+    return false;
+}
+
+function getTargetWebContents(win) {
+    try {
+        const utils = require("./utils");
+        if (typeof utils.getHubWebContents === "function") {
+            const hubWc = utils.getHubWebContents(win);
+            if (hubWc) {
+                return hubWc;
+            }
+        }
+    }
+    catch (_) {}
+    return win && win.webContents;
+}
+
 /**
  * Repaints the native window controls to match the current theme.
  * These are drawn by the OS, not the page, so they have to be told
@@ -310,6 +335,7 @@ function syncTitleBarOverlay(win) {
     // page draws its own controls and the theme CSS handles them.
     if (process.platform === "darwin" ||
         typeof win.setTitleBarOverlay !== "function" ||
+        hasCustomWindowControls(win) ||
         !wantsNativeCaption()) {
         return;
     }
@@ -338,6 +364,7 @@ const WINDOW_CONTROLS_JS = `(() => {
   if (document.getElementById(ID)) return 'already-present';
   const api = window.electronNative;
   if (!api || typeof api.close !== 'function') return 'no-api';
+  if (api.customWindowControls) return 'native-custom-controls';
 
   const bar = document.createElement('div');
   bar.id = ID;
@@ -3586,10 +3613,14 @@ const ANTIGRAVITY_STUDIO_V21_JS = `(() => {
 
 function attachPixelTheme(win) {
     try {
-        const wc = win.webContents;
+        const wc = getTargetWebContents(win);
+        if (!wc) {
+            return;
+        }
+        const nativeCustomControls = hasCustomWindowControls(win);
         // Read by the patched window:set-title-bar-overlay IPC handler: with no
         // native caption there is no overlay to set, and calling it throws.
-        win.__pixelNoNativeCaption = !wantsNativeCaption() && process.platform !== "darwin";
+        win.__pixelNoNativeCaption = !nativeCustomControls && !wantsNativeCaption() && process.platform !== "darwin";
         // insertCSS 的注入是跨导航持久的（官方为此才有 removeInsertedCSS）。
         // 在每个 dom-ready 上无条件再插一份，会让每次 Ctrl+R、每次 switch
         // 热切换（Page.reload -> dom-ready）都往同一个 webContents 叠一整份
@@ -3682,10 +3713,10 @@ function attachPixelTheme(win) {
                     .catch((e) => console.error("[pixel-theme] cursor failed:", e));
             }
             // Draw our own caption buttons whenever the native ones are off (Windows/Linux only; macOS has native traffic lights).
-            if (!wantsNativeCaption() && process.platform !== "darwin") {
+            if (!nativeCustomControls && !wantsNativeCaption() && process.platform !== "darwin") {
                 wc.executeJavaScript(WINDOW_CONTROLS_JS, true)
                     .then((r) => {
-                        if (r !== "installed" && r !== "already-present") {
+                        if (r !== "installed" && r !== "already-present" && r !== "native-custom-controls") {
                             console.error("[pixel-theme] window controls not installed:", r);
                         }
                     })
@@ -3910,7 +3941,10 @@ function defaultProbe(url, timeoutMs, cb) {
 // timings so the state machine can be exercised in milliseconds off-app.
 function attachLoadRetry(win, opts) {
     try {
-        const wc = win.webContents;
+        const wc = getTargetWebContents(win);
+        if (!wc) {
+            return;
+        }
         const T = Object.assign({}, RECOVERY_DEFAULTS, opts && opts.timing);
         const probe = (opts && opts.probe) || defaultProbe;
 
@@ -4073,7 +4107,10 @@ function attachLoadRetry(win, opts) {
 // navigation succeeds, a shell document arrives, and the app never boots.
 function attachHydrationWatchdog(win, opts) {
     try {
-        const wc = win.webContents;
+        const wc = getTargetWebContents(win);
+        if (!wc) {
+            return;
+        }
         const T = Object.assign({}, RECOVERY_DEFAULTS, opts && opts.timing);
         let timer = null;
         let reloadsLeft = T.maxHydrateReloads;
@@ -4352,7 +4389,7 @@ ${fontFaceCss("ui")}
  * Theme-aware variant of the stock loading overlay. Same contract as
  * loadingOverlay.attachLoadingOverlay; falls back to the original on error.
  */
-function attachPixelLoadingOverlay(win, foregroundColor, backgroundColor) {
+function attachPixelLoadingOverlay(win, foregroundColor, backgroundColor, options = {}) {
     try {
         // Derived from the color rather than matched against a literal: the
         // installer rewrites these constants, so an equality check would break.
@@ -4367,34 +4404,61 @@ function attachPixelLoadingOverlay(win, foregroundColor, backgroundColor) {
         void view.webContents.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
         win.contentView.addChildView(view);
         const updateBounds = () => {
+            if (win.isDestroyed?.() || view.webContents?.isDestroyed?.()) {
+                return;
+            }
             const [width, height] = win.getContentSize();
             view.setBounds({ x: 0, y: 0, width, height });
         };
         updateBounds();
         win.on("resize", updateBounds);
+        const hubContents = getTargetWebContents(win);
+        let cleanedUp = false;
+        let failsafe = null;
         const dismiss = () => {
+            if (cleanedUp) {
+                return;
+            }
+            cleanedUp = true;
+            if (failsafe) {
+                clearTimeout(failsafe);
+                failsafe = null;
+            }
             try {
-                win.contentView.removeChildView(view);
+                if (!win.isDestroyed?.()) {
+                    win.contentView.removeChildView(view);
+                }
             }
             catch (_) {
                 // window may already be closed
             }
-            win.off("resize", updateBounds);
+            if (!win.isDestroyed?.()) {
+                win.off?.("resize", updateBounds);
+            }
         };
-        win.webContents.once("did-finish-load", dismiss);
+        hubContents?.once("did-finish-load", dismiss);
         // Failsafe: if the first navigation never finishes (the startup race
         // strands the window; measured live 2026-08-04 13:38 -- the user sat
         // behind this overlay "forever"), the once() above never fires. The
         // load-retry probe usually reloads long before this, but if IT gives
         // up too, a blank window still beats an eternal loading screen.
-        const failsafe = setTimeout(dismiss, 150000);
-        win.webContents.once("did-finish-load", () => clearTimeout(failsafe));
-        win.on("closed", () => clearTimeout(failsafe));
+        failsafe = setTimeout(dismiss, 150000);
+        win.once?.("closed", () => {
+            if (failsafe) {
+                clearTimeout(failsafe);
+                failsafe = null;
+            }
+            hubContents?.off?.("did-finish-load", dismiss);
+            dismiss();
+            if (!view.webContents?.isDestroyed?.()) {
+                view.webContents.close?.();
+            }
+        });
     }
     catch (e) {
         console.error("[pixel-theme] pixel overlay failed, using stock overlay:", e);
         try {
-            require("./loadingOverlay").attachLoadingOverlay(win, foregroundColor, backgroundColor);
+            require("./loadingOverlay").attachLoadingOverlay(win, foregroundColor, backgroundColor, options);
         }
         catch (e2) {
             console.error("[pixel-theme] stock overlay also failed:", e2);

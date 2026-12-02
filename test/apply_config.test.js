@@ -1,7 +1,9 @@
 const { describe, it, before, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const vm = require("node:vm");
 const { execFileSync } = require("node:child_process");
 
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -296,11 +298,15 @@ describe("Antigravity Kanagawa Theme - CI & Automation Tests", () => {
       }
     });
 
-    it("should support Antigravity v44.9.1+ (loadHubWindowUrl) and legacy (win.loadURL) anchors in install.ps1", () => {
+    it("should support Antigravity v44.9.1+ (loadHubWindowUrl) and 2.37.0+ anchors in install.ps1", () => {
       const installPs1 = fs.readFileSync(path.join(REPO_ROOT, "install.ps1"), "utf8");
       assert.ok(installPs1.includes("loadHubWindowUrl"), "install.ps1 must support loadHubWindowUrl for v44.9.1+");
       assert.ok(installPs1.includes("void win.loadURL(url);"), "install.ps1 must retain backward compatibility for win.loadURL");
+      assert.ok(installPs1.includes("(0, loadingOverlay_1.attachLoadingOverlay)("), "install.ps1 must match attachLoadingOverlay prefix for 2.37.0+ options support");
+      assert.ok(installPs1.includes("hasCustomWindowControls"), "install.ps1 must support 2.37.0+ ipcHandlers hasCustomWindowControls anchor");
       assert.ok(installPs1.includes("!(0, utils_1.isMacOS)()"), "install.ps1 must support v44.9.1+ ipcHandlers anchor");
+      assert.ok(installPs1.includes("scripts\\asar.js"), "install.ps1 must prefer pure Node.js scripts\\asar.js helper");
+      assert.ok(installPs1.includes("RequireUnpacked"), "install.ps1 must validate unpacked metadata requirement on repack");
       assert.ok(installPs1.includes("Test-AsarHeaderValid"), "install.ps1 must validate asar pickle header and self-heal from backup");
     });
 
@@ -309,6 +315,102 @@ describe("Antigravity Kanagawa Theme - CI & Automation Tests", () => {
       assert.ok(asarPy.includes("unpadded_json_len = len(json_bytes)"), "asar.py must store unpadded JSON byte length");
       assert.ok(asarPy.includes("base_offset = 8 + header_size_total"), "asar.py must align extraction base_offset to 8 + header_size_total");
       assert.ok(asarPy.includes("_merge_unpacked_nodes"), "asar.py must preserve unpacked file metadata");
+    });
+
+    it("should roundtrip packed and unpacked metadata in scripts/asar.js", () => {
+      const {
+        readAsarHeader,
+        validateAsarHeader,
+        extractAsar,
+        packAsar,
+      } = require(path.join(REPO_ROOT, "scripts", "asar.js"));
+
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kanagawa-asar-test-"));
+      try {
+        const mockAsar = path.join(tmpRoot, "mock.asar");
+        const extractDir = path.join(tmpRoot, "extracted");
+        const repackedAsar = path.join(tmpRoot, "repacked.asar");
+        const verifyDir = path.join(tmpRoot, "verified");
+
+        const fileContent = Buffer.from("console.log('hello');\n", "utf8");
+        const mockHeader = {
+          files: {
+            dist: {
+              files: {
+                "utils.js": {
+                  size: fileContent.length,
+                  offset: "0",
+                },
+              },
+            },
+            node_modules: {
+              files: {
+                "chrome-devtools-mcp": {
+                  files: {
+                    "index.js": {
+                      size: 123,
+                      unpacked: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        };
+        const jsonBytes = Buffer.from(JSON.stringify(mockHeader), "utf8");
+        const pad = (4 - (jsonBytes.length % 4)) % 4;
+        const hPay = jsonBytes.length + pad + 4;
+        const hTot = hPay + 4;
+        const hdr = Buffer.alloc(16 + jsonBytes.length + pad, 0);
+        hdr.writeUInt32LE(4, 0);
+        hdr.writeUInt32LE(hTot, 4);
+        hdr.writeUInt32LE(hPay, 8);
+        hdr.writeUInt32LE(jsonBytes.length, 12);
+        jsonBytes.copy(hdr, 16);
+        fs.writeFileSync(mockAsar, Buffer.concat([hdr, fileContent]));
+
+        assert.strictEqual(validateAsarHeader(mockAsar, { requireUnpacked: true }), true);
+        extractAsar(mockAsar, extractDir);
+
+        const extractedUtils = path.join(extractDir, "dist", "utils.js");
+        assert.strictEqual(fs.readFileSync(extractedUtils, "utf8"), fileContent.toString("utf8"));
+        const updatedText = "console.log('patched-v2.5.0');\n";
+        fs.writeFileSync(extractedUtils, updatedText, "utf8");
+
+        packAsar(extractDir, repackedAsar);
+        assert.strictEqual(validateAsarHeader(repackedAsar, { requireUnpacked: true }), true);
+
+        const repackedMeta = readAsarHeader(repackedAsar).header;
+        assert.strictEqual(
+          repackedMeta.files.node_modules.files["chrome-devtools-mcp"].files["index.js"].unpacked,
+          true,
+          "Unpacked entry must be preserved verbatim after pack"
+        );
+
+        extractAsar(repackedAsar, verifyDir);
+        assert.strictEqual(
+          fs.readFileSync(path.join(verifyDir, "dist", "utils.js"), "utf8"),
+          updatedText
+        );
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    });
+
+    it("should compile patch/pixelTheme.js cleanly and support 2.37.0+ options and customWindowControls", () => {
+      const pixelThemePath = path.join(REPO_ROOT, "patch", "pixelTheme.js");
+      const code = fs.readFileSync(pixelThemePath, "utf8");
+      assert.doesNotThrow(() => {
+        new vm.Script(code, { filename: "pixelTheme.js" });
+      });
+      assert.ok(
+        code.includes("function attachPixelLoadingOverlay(win, foregroundColor, backgroundColor, options = {})"),
+        "attachPixelLoadingOverlay must accept options parameter"
+      );
+      assert.ok(
+        code.includes("function hasCustomWindowControls(win)"),
+        "pixelTheme.js must check hasCustomWindowControls"
+      );
     });
   });
 });

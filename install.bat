@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo =====================================================================
-echo   DANG CAI DAT ANTIGRAVITY THEME STUDIO ^& VIET HOA (v2.3.0)
+echo   DANG CAI DAT ANTIGRAVITY THEME STUDIO ^& VIET HOA (v2.5.0)
 echo =====================================================================
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" -KillRunning %*

@@ -11,9 +11,10 @@ This file instructs AI coding assistants (Antigravity, Claude Code, Codex, Curso
 
 ### 1. Kiến trúc & Vai trò từng file
 
-- `install.ps1` / `install.bat`: Giải nén `%LOCALAPPDATA%\Programs\Antigravity\resources\app.asar`, backup thành `app.asar.pixel-backup`, patch `dist/utils.js` (hỗ trợ cả Antigravity v44.9.1+ với `loadHubWindowUrl` lẫn các bản cũ với `win.loadURL`) & `dist/ipcHandlers.js`, chèn `patch/pixelTheme.js`, đóng gói lại `app.asar`, rồi copy `kanagawa-theme/` sang `resources\kanagawa-theme\` và ghi `resources\active-theme.json`.
-- `patch/pixelTheme.js`: Injector chạy trong `app.asar`, nạp CSS của theme active và `loading.html` khi Antigravity khởi động.
+- `install.ps1` / `install.bat`: Giải nén `%LOCALAPPDATA%\Programs\Antigravity\resources\app.asar` (ưu tiên `scripts/asar.js` bảo toàn metadata `"unpacked":true`), backup thành `app.asar.pixel-backup`, patch `dist/utils.js` (hỗ trợ cả Antigravity 2.37.0+ với `loadHubWindowUrl` / `attachLoadingOverlay` kèm `options` / `customWindowControls` lẫn các bản cũ với `win.loadURL`) & `dist/ipcHandlers.js` (kể cả anchor `hasCustomWindowControls`), chèn `patch/pixelTheme.js`, đóng gói lại `app.asar`, rồi copy `kanagawa-theme/` sang `resources\kanagawa-theme\` và ghi `resources\active-theme.json`.
+- `patch/pixelTheme.js`: Injector chạy trong `app.asar`, nạp CSS của theme active và `loading.html` khi Antigravity khởi động (hỗ trợ `customWindowControls` và `attachLoadingOverlay(..., options)` trên Antigravity 2.37.0+).
 - `kanagawa-theme/kanagawa.config.json`: Nguồn cấu hình trung tâm (preset, bảng màu `dark`/`light`, `wallpaper`, `wallpaperPosition`, `userAvatar`, `agentAvatar`, chữ `loading`).
+- `kanagawa-theme/studio.js`: Runtime Theme Studio v2.5.0 (bảng màu, font, glassmorphism, Việt hóa UI, và HUD Quota Usage trên thanh Composer có thể bật/tắt trong **Tùy biến Theme**).
 - `kanagawa-theme/kanagawa.css`: Stylesheet hoàn chỉnh của theme (chứa 2 block tự động sinh ở cuối file: `KANAGAWA-CUSTOM-SURFACE` và `KANAGAWA-EMBEDDED-ASSETS`).
 - `kanagawa-theme/loading.html`: Màn hình loading khi mở Antigravity (được sinh tự động từ `kanagawa.config.json`).
 - `scripts/apply_kanagawa_config.js`: Đọc `kanagawa.config.json` + cờ CLI -> ghi lại block màu & ảnh nhúng trong `kanagawa.css`, sinh lại `loading.html`, kiểm tra cân bằng ngoặc `{}` trước khi ghi file.
@@ -118,9 +119,10 @@ Khi truyền đường dẫn ảnh nằm ngoài thư mục `kanagawa-theme/`, `a
 
 ### 1. Repository Architecture
 
-- `install.ps1` / `install.bat`: Extracts `%LOCALAPPDATA%\Programs\Antigravity\resources\app.asar`, creates `app.asar.pixel-backup`, patches `dist/utils.js` (supporting both Antigravity v44.9.1+ via `loadHubWindowUrl` and older releases via `win.loadURL`) & `dist/ipcHandlers.js`, injects `patch/pixelTheme.js`, repacks `app.asar`, deploys `kanagawa-theme/` to `resources\kanagawa-theme\`, and writes `resources\active-theme.json`.
-- `patch/pixelTheme.js`: Runtime loader inside `app.asar` that injects the active theme CSS and custom `loading.html`.
+- `install.ps1` / `install.bat`: Extracts `%LOCALAPPDATA%\Programs\Antigravity\resources\app.asar` (preferring `scripts/asar.js` to preserve `"unpacked":true` metadata), creates `app.asar.pixel-backup`, patches `dist/utils.js` (supporting Antigravity 2.37.0+ with `loadHubWindowUrl` / `attachLoadingOverlay` options / `customWindowControls` as well as older releases via `win.loadURL`) & `dist/ipcHandlers.js` (including `hasCustomWindowControls`), injects `patch/pixelTheme.js`, repacks `app.asar`, deploys `kanagawa-theme/` to `resources\kanagawa-theme\`, and writes `resources\active-theme.json`.
+- `patch/pixelTheme.js`: Runtime loader inside `app.asar` that injects the active theme CSS and custom `loading.html` (supports Antigravity 2.37.0+ `customWindowControls` and `attachLoadingOverlay(..., options)`).
 - `kanagawa-theme/kanagawa.config.json`: Source of truth for preset, `dark`/`light` palettes, `wallpaper`, `wallpaperPosition`, `userAvatar`, `agentAvatar`, and `loading` text.
+- `kanagawa-theme/studio.js`: Runtime Theme Studio v2.5.0 (presets, fonts, glassmorphism, UI localization, and the Composer Quota Usage HUD with a toggle in **Tùy biến Theme**).
 - `kanagawa-theme/kanagawa.css`: Main theme stylesheet (ends with two script-managed blocks: `KANAGAWA-CUSTOM-SURFACE` and `KANAGAWA-EMBEDDED-ASSETS`).
 - `kanagawa-theme/loading.html`: Startup loading overlay HTML generated from `kanagawa.config.json`.
 - `scripts/apply_kanagawa_config.js`: Applies `kanagawa.config.json` + CLI overrides into `kanagawa.css` and `loading.html`, encodes local images as Base64 data URIs, and validates balanced `{}` braces before writing.
